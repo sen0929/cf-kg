@@ -260,7 +260,7 @@ export async function runCoinFarm(users, log = () => {}, opts = {}) {
               log(`[金币] ${nick} ${name} +${r.coins}（${got}/${limit}）`);
             } else {
               if (TERMINAL_CODES.has(r.errcode)) st.dead[task.id] = 1;
-              log(`[金币] ${nick} ${name} 停止：${r.error || `errcode ${r.errcode}`}`);
+              log(`[金币] ${nick} ${name} 停止：errcode ${r.errcode}${r.error ? ` ${r.error}` : ''});
               break;
             }
           }

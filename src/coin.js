@@ -61,10 +61,14 @@ export const COIN_TASK_NAMES = {
   2238: '免费领1天豪华VIP',
 };
 
-// 批次 A（北京 01:20，紧跟豪华 VIP 任务之后）
+// 批次 A（北京 06:18，紧跟豪华 VIP 任务之后；看视频已拆到 08:23 单独跑）
 const BATCH_A = [
-  { id: 9, max: 24, gap: [1500, 3000] }, // 单次 100~999，日上限 24 次
   { id: 1109, max: 5, gap: [1200, 2500] }, // 新人一次性，400/次
+];
+
+// 看视频领奖励（北京 08:23 单独跑，避开早高峰"系统繁忙"；单次 100~999，日上限 24 次）
+const BATCH_VIDEO = [
+  { id: 9, max: 24, gap: [1500, 3000] },
 ];
 
 // 批次 B（北京 02:40）
@@ -187,7 +191,7 @@ function userState(state, userid) {
  * 按批次刷金币
  * @param {Array} users
  * @param {(msg: string) => void} log
- * @param {{batch?: 'a'|'b', state: object, date?: string, budget?: object}} opts
+ * @param {{batch?: 'a'|'b'|'video', state: object, date?: string, budget?: object}} opts
  */
 // 这些错误码代表「今天到此为止」，标记后不再请求；其它错误只停本轮，下一轮重试
 const TERMINAL_CODES = new Set([50003, 50028, 50048, 50053, 50054, 11005]);
@@ -197,8 +201,8 @@ export async function runCoinFarm(users, log = () => {}, opts = {}) {
   const state = ensureCoinDay(opts.state, date);
   const budget = opts.budget || makeBudget(46);
   const reserve = Number(opts.reserve || 0); // 给后面的兑换留子请求
-  const batch = opts.batch === 'b' ? 'b' : 'a';
-  const plan = batch === 'a' ? BATCH_A : BATCH_B;
+  const batch = opts.batch === 'b' ? 'b' : opts.batch === 'video' ? 'video' : 'a';
+  const plan = batch === 'a' ? BATCH_A : batch === 'video' ? BATCH_VIDEO : BATCH_B;
   const summary = { date, batch, coins: 0, accounts: [], skipped: 0 };
 
   for (const user of users) {

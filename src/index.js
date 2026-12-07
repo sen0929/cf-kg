@@ -24,6 +24,7 @@ const QR_TTL = 120; // 二维码有效期（秒）
 const CRON_CONCEPT = '10 17 * * *'; // 北京 01:10 —— 概念 VIP
 const CRON_SVIP = '18 22 * * *'; // 北京 06:18 —— 豪华 VIP 5 档 + 金币批次 A
 const CRON_COIN = '12 23 * * *'; // 北京 07:12 —— 金币批次 B + 兑换
+const CRON_VIDEO = '23 0 * * *'; // 北京 08:23 —— 看视频领奖励（单独跑，避开早高峰）
 const CRON_CHEST = '*/10 * * * *'; // 每 10 分钟 —— 宝箱 + 餐补
 
 export default {
@@ -34,6 +35,7 @@ export default {
     const cron = event.cron;
     if (cron === CRON_SVIP) return ctx.waitUntil(runStdDaily(env));
     if (cron === CRON_COIN) return ctx.waitUntil(runCoinBatchB(env));
+    if (cron === CRON_VIDEO) return ctx.waitUntil(runVideoCron(env));
     if (cron === CRON_CHEST) return ctx.waitUntil(runChestCron(env));
     return ctx.waitUntil(runScheduled(env, 'concept'));
   },
@@ -134,6 +136,9 @@ async function runStdDaily(env) {
     return;
   }
 
+  // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
+  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+
   const date = beijingDate();
   const { logs, push } = logger();
   const coinState = ensureCoinDay(await getCoinState(env.KG_KV, listKind), date);
@@ -196,6 +201,9 @@ async function runCoinBatchB(env) {
   const users = await getUsers(env.KG_KV, listKind);
   if (users.length === 0) return;
 
+  // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
+  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+
   const date = beijingDate();
   const { push } = logger();
   const coinState = ensureCoinDay(await getCoinState(env.KG_KV, listKind), date);
@@ -211,6 +219,26 @@ async function runCoinBatchB(env) {
 
   await saveCoinState(env.KG_KV, coinState, listKind);
   push(`[汇总] 金币批次B +${farm.coins}，本轮兑换 ${exchange.days} 天（-${exchange.coinsSpent} 币）`);
+}
+
+/** 08:23：看视频领奖励（单独跑，避开早高峰"系统繁忙"；启动随机延迟抗风控） */
+async function runVideoCron(env) {
+  const listKind = await resolveListKind(env, 'std');
+  const users = await getUsers(env.KG_KV, listKind);
+  if (users.length === 0) return;
+
+  // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
+  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+
+  const date = beijingDate();
+  const { push } = logger();
+  const coinState = ensureCoinDay(await getCoinState(env.KG_KV, listKind), date);
+
+  const budget = makeBudget(46);
+  const farm = await runCoinFarm(users, push, { batch: 'video', state: coinState, date, budget });
+
+  await saveCoinState(env.KG_KV, coinState, listKind);
+  push(`[汇总] 看视频 +${farm.coins}`);
 }
 
 /** 每 10 分钟：宝箱 1105 + 餐补 1108（+ 白天补兑） */

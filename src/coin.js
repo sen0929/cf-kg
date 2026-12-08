@@ -250,7 +250,12 @@ export async function runCoinFarm(users, log = () => {}, opts = {}) {
               budget.take();
               const ex = await coinLotteryExchange(user, device);
               if (!ex || Number(ex.status) !== 1) {
-                log(`[金币] ${nick} ${name} 换抽奖次数失败，跳过`);
+                // 把接口返回的错误码/原因一并打出来，方便定位是额度用完还是风控
+                const code = Number(ex?.errcode || ex?.error_code || 0);
+                const why = code
+                  ? `errcode ${code}${ex?.error ? ` ${ex.error}` : ''}`
+                  : `无错误码（HTTP ${ex?.httpStatus ?? '?'}，status ${ex?.status ?? '?'}，${String(ex?.error || '空响应').slice(0, 80)}）`;
+                log(`[金币] ${nick} ${name} 换抽奖次数失败，跳过：${why}`);
                 break;
               }
             }

@@ -262,11 +262,16 @@ export async function runCoinFarm(users, log = () => {}, opts = {}) {
             await sleep(...(task.gap || [1200, 2400]));
             budget.take();
             const r = parseCoinSubmit(await coinSubmit(user, device, task.id));
-            if (r.ok && r.coins > 0) {
+            // 看视频(taskid 9) 的奖励表里第 6/18/24 档是提现券（coins=0），
+            // 接口返回 success 但金币为 0；此时应继续下一档，不能当成额度用完。
+            // 其它任务保持原判断（必须金币 > 0 才算领到），行为不变。
+            if (r.ok && (r.coins > 0 || task.id === 9)) {
               got += 1;
               st.counts[task.id] = got;
               coins += r.coins;
-              log(`[金币] ${nick} ${name} +${r.coins}（${got}/${limit}）`);
+              log(
+                `[金币] ${nick} ${name} ${r.coins > 0 ? `+${r.coins}` : '非金币奖励（提现券）'}（${got}/${limit}）`
+              );
             } else {
               if (TERMINAL_CODES.has(r.errcode)) st.dead[task.id] = 1;
               log(`[金币] ${nick} ${name} 停止：errcode ${r.errcode}${r.error ? ` ${r.error}` : ''}`);

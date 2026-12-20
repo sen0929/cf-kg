@@ -4,6 +4,7 @@
 import { runCheckin, beijingDate } from './checkin.js';
 import { runSvip, svipQuery } from './svip.js';
 import { runCoinFarm, runChest, runExchange, ensureCoinDay, makeBudget, coinQuery } from './coin.js';
+import { runGiftChoice2268 } from './gift2268.js';
 import {
   getUsers,
   upsertUser,
@@ -20,12 +21,13 @@ import { cryptoMd5, cryptoAesEncrypt, cryptoAesDecrypt, cryptoRSAEncrypt } from 
 
 const QR_TTL = 120; // 二维码有效期（秒）
 
-// 定时任务（免费版最多 5 条 cron，每次调用最多 50 个子请求，所以拆成 4 段）
-const CRON_CONCEPT = '10 17 * * *'; // 北京 01:10 —— 概念 VIP
-const CRON_SVIP = '18 22 * * *'; // 北京 06:18 —— 豪华 VIP 5 档 + 金币批次 A
-const CRON_COIN = '12 23 * * *'; // 北京 07:12 —— 金币批次 B + 兑换
+// 定时任务（免费版最多 5 条 cron，每次调用最多 50 个子请求；表达式为 UTC，北京时间 = UTC + 8）
+const CRON_CONCEPT = '10 17 * * *'; // 北京 01:10 —— 概念 VIP（未挂 triggers）
+const CRON_GIFT2268 = '5 22 * * *'; // 北京 06:05 —— 随心选 2268 豪V当天卡
+const CRON_SVIP = '40 22 * * *'; // 北京 06:40 —— 豪华 VIP 5 档 + 金币批次 A
+const CRON_COIN = '24 23 * * *'; // 北京 07:24 —— 金币批次 B + 兑换
 const CRON_VIDEO = '23 0 * * *'; // 北京 08:23 —— 看视频领奖励（单独跑，避开早高峰）
-const CRON_CHEST = '*/10 * * * *'; // 每 10 分钟 —— 宝箱 + 餐补
+const CRON_CHEST = '*/10 * * * *'; // 每 10 分钟 —— 宝箱 + 餐补（未挂 triggers）
 
 export default {
   /**
@@ -33,6 +35,7 @@ export default {
    */
   async scheduled(event, env, ctx) {
     const cron = event.cron;
+    if (cron === CRON_GIFT2268) return ctx.waitUntil(runGift2268Cron(env));
     if (cron === CRON_SVIP) return ctx.waitUntil(runStdDaily(env));
     if (cron === CRON_COIN) return ctx.waitUntil(runCoinBatchB(env));
     if (cron === CRON_VIDEO) return ctx.waitUntil(runVideoCron(env));
@@ -127,7 +130,50 @@ function logger() {
   return { logs, push };
 }
 
-/** 01:20：豪华 VIP 5 档任务（含 3518 兑换）+ 金币批次 A + 首次兑换 */
+/** 06:05：随心选 2268 豪V当天卡（有就领；活动下线 / 无资格 / 已领安静跳过） */
+async function runGift2268Cron(env) {
+  const listKind = await resolveListKind(env, 'std');
+  const users = await getUsers(env.KG_KV, listKind);
+  if (users.length === 0) {
+    console.log('[随心选] no accounts configured, skip');
+    return;
+  }
+
+  // 弱随机抖动（Workers 定时器受调度限制，不保证按毫秒等待；错峰主要靠 cron 分钟错开）
+  await scheduler.wait(Math.random() * 180000);
+
+  const date = beijingDate();
+  const { logs, push } = logger();
+  const results = [];
+
+  for (const user of users) {
+    const nickname = user.nickname ? maskDisplayName(user.nickname) : maskIdentifier(user.userid);
+    const { result, needRefresh } = await runGiftChoice2268(user, push);
+    results.push({ nickname, ...result });
+    if (needRefresh) push(`[随心选] ${nickname} 登录态疑似失效，token 由 06:40 主线班次重试刷新`);
+  }
+
+  const claimed = results.filter((r) => r.status === '已领取').length;
+  const skipped = results.filter((r) => r.status === '跳过' || r.status === '已领取过').length;
+  const fail = results.filter((r) => r.status === '失败').length;
+
+  // 结果单独存放，不覆盖 std 主线的 state_std / coin_state_std
+  await env.KG_KV.put(
+    'gift2268_state_std',
+    JSON.stringify({
+      date,
+      results,
+      summary: { total: results.length, claimed, skipped, fail },
+      logs,
+      finishedAt: Date.now(),
+      trigger: 'cron',
+      source: listKind,
+    })
+  );
+  push(`[汇总] 随心选：已领 ${claimed} / 跳过 ${skipped} / 失败 ${fail}`);
+}
+
+/** 06:40：豪华 VIP 5 档任务（含 3518 兑换）+ 金币批次 A + 首次兑换 */
 async function runStdDaily(env) {
   const listKind = await resolveListKind(env, 'std');
   const users = await getUsers(env.KG_KV, listKind);
@@ -137,7 +183,7 @@ async function runStdDaily(env) {
   }
 
   // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
-  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+  await scheduler.wait(Math.random() * 180000);
 
   const date = beijingDate();
   const { logs, push } = logger();
@@ -167,7 +213,7 @@ async function runStdDaily(env) {
     reserve: 8,
   });
 
-  // 3) 先尝试兑换一次（余额够就兑，不够留到 02:40 之后补）
+  // 3) 先尝试兑换一次（余额够就兑，不够留到 07:24 之后补）
   const exchange = await runExchange(users, push, {
     state: coinState,
     date,
@@ -195,14 +241,14 @@ async function runStdDaily(env) {
   push(`[汇总] 金币批次A +${farm.coins}，兑换 ${exchange.days} 天（-${exchange.coinsSpent} 币）`);
 }
 
-/** 02:40：金币批次 B + 再次尝试兑换 */
+/** 07:24：金币批次 B + 再次尝试兑换 */
 async function runCoinBatchB(env) {
   const listKind = await resolveListKind(env, 'std');
   const users = await getUsers(env.KG_KV, listKind);
   if (users.length === 0) return;
 
   // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
-  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+  await scheduler.wait(Math.random() * 180000);
 
   const date = beijingDate();
   const { push } = logger();
@@ -228,7 +274,7 @@ async function runVideoCron(env) {
   if (users.length === 0) return;
 
   // 启动随机延迟 0~180 秒，避免固定时刻触发太规律
-  await new Promise((r) => setTimeout(r, Math.random() * 180000));
+  await scheduler.wait(Math.random() * 180000);
 
   const date = beijingDate();
   const { push } = logger();

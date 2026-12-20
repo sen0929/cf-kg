@@ -524,7 +524,7 @@ td.gain{color:#6ee7b7}
         </span>
         <div>
           <h2>金币任务</h2>
-          <div class="panel-meta">02:40 批量刷币 · 每 10 分钟宝箱 / 餐补 · 每日兑 2 天豪华 VIP</div>
+          <div class="panel-meta">06:40 · 07:24 · 08:23 分批刷币 · 每日兑 2 天豪华 VIP</div>
         </div>
       </div>
       <span class="badge cyan">FARM</span>
@@ -565,7 +565,7 @@ td.gain{color:#6ee7b7}
         </span>
         <div>
           <h2>豪华 VIP</h2>
-          <div class="panel-meta">每天 01:20 · 5 档任务攒 5000 币 · 金币自动补兑</div>
+          <div class="panel-meta">每天 06:40 · 5 档任务攒 5000 币 · 金币自动补兑</div>
         </div>
       </div>
       <span class="badge purple">SVIP</span>

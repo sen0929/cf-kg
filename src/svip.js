@@ -22,7 +22,7 @@ import {
   limitText,
 } from './kugou/svip.js';
 
-const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms) => scheduler.wait(ms);
 const sleep = (min, max) => delay(min + Math.random() * Math.max(0, max - min));
 
 function maskIdentifier(value) {

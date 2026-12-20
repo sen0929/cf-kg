@@ -4,8 +4,8 @@
 // 剩余金币留在账户里攒着。
 //
 // 免费版 Workers 限制：每次调用最多 50 个子请求，所以拆成三段执行：
-//   01:20（CRON_SVIP）  豪华 VIP 5 档任务 + 金币批次 A（签到 / 看视频 / 新人）
-//   02:40（CRON_COIN）  金币批次 B（应用推广 / 抽奖 / 浏览类）+ 兑换
+//   06:40（CRON_SVIP）  豪华 VIP 5 档任务 + 金币批次 A（签到 / 看视频 / 新人）
+//   07:24（CRON_COIN）  金币批次 B（应用推广 / 抽奖 / 浏览类）+ 兑换
 //   每 10 分钟（CRON_CHEST）宝箱 1105 + 餐补 1108，到点才领
 //
 // 所有进度写进 KV（coin_state / coin_state_std），当天已领过的任务不再重复请求，
@@ -28,7 +28,7 @@ import {
   parseCoinExchange,
 } from './kugou/coin.js';
 
-const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms) => scheduler.wait(ms);
 const sleep = (min, max) => delay(min + Math.random() * Math.max(0, max - min));
 
 /* ─────────────── 任务表（写死，避免每次拉几百 KB 的 /system/infos） ─────────────── */
@@ -61,7 +61,7 @@ export const COIN_TASK_NAMES = {
   2238: '免费领1天豪华VIP',
 };
 
-// 批次 A（北京 06:18，紧跟豪华 VIP 任务之后；看视频已拆到 08:23 单独跑）
+// 批次 A（北京 06:40，紧跟豪华 VIP 任务之后；看视频已拆到 08:23 单独跑）
 const BATCH_A = [
   { id: 1109, max: 5, gap: [1200, 2500] }, // 新人一次性，400/次
 ];
@@ -71,7 +71,7 @@ const BATCH_VIDEO = [
   { id: 9, max: 24, gap: [1500, 3000] },
 ];
 
-// 批次 B（北京 02:40）
+// 批次 B（北京 07:24）
 // 注意预算：本批无其它流程占用，46 - 8（兑换预留）= 38 个提交，
 // 所以 45/1107 各收一点，保证末尾 13 个浏览任务都能跑到。
 const BATCH_B = [

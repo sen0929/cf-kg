@@ -43,6 +43,7 @@ const WEB_PATHS = new Set([
   '/task/sign_state',
   '/system/extra_tasks',
   '/task/info',
+  '/task/report_ad',
   '/gift/excharge',
   '/user/info',
   '/lottery/info',

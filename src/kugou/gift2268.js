@@ -24,7 +24,7 @@ export const GIFT2268_SVIP = {
   name: '豪V当天卡',
 };
 
-/** 广告类型：浏览 / 下载（对应 info 的 ad_type_list=[2,2,3]） */
+/** 广告类型：浏览 2 / 下载 3（顺序与次数以 info 的 ad_type_list 为准） */
 export const AD_TYPE_VIEW = 2;
 export const AD_TYPE_DOWNLOAD = 3;
 
@@ -90,12 +90,12 @@ function errcodeOf(body) {
   return Number(body?.errcode || body?.error_code || 0);
 }
 
-/** 解析 /task/info：进度 + 奖励卡列表 */
-export function parseGift2268Info(body) {
-  const d = body?.data || {};
-  const state = d.state || {};
-  const progress = state.progress || {};
-  const list = Array.isArray(state.award_list) ? state.award_list : [];
+/** 解析 state 对象（/task/info 的 data.state，或 /task/submit 响应里的 data.state） */
+export function parseGift2268State(state) {
+  const st = state || {};
+  const progress = st.progress || {};
+  const list = Array.isArray(st.award_list) ? st.award_list : [];
+  const adTypeList = Array.isArray(st.ad_type_list) && st.ad_type_list.length ? st.ad_type_list : [];
   const awards = list.map((a) => ({
     type: Number(a.award_type),
     key: String(a.award_key || ''),
@@ -110,15 +110,28 @@ export function parseGift2268Info(body) {
     limitHit: Boolean(a.user_limit_hit),
   }));
   return {
-    ok: body?.status === 1 && !errcodeOf(body),
-    errcode: errcodeOf(body),
-    error: body?.error || '',
     required: Number(progress.ad_required_count || 0),
     done: Number(progress.ad_done_count || 0),
     viewCount: Number(progress.view_day_ad_count || 0),
     downloadCount: Number(progress.download_day_ad_count || 0),
+    adTypeList,
     awards,
     find: (key) => awards.find((a) => a.key === key),
+  };
+}
+
+/** 解析 /task/info：进度 + 奖励卡列表 */
+export function parseGift2268Info(body) {
+  const d = body?.data || {};
+  const base = parseGift2268State(d.state);
+  if (!base.adTypeList.length && Array.isArray(d.profile?.ad_type_list)) {
+    base.adTypeList = d.profile.ad_type_list;
+  }
+  return {
+    ok: body?.status === 1 && !errcodeOf(body),
+    errcode: errcodeOf(body),
+    error: body?.error || '',
+    ...base,
   };
 }
 
@@ -146,5 +159,7 @@ export function parseGift2268Submit(body) {
     changeCoins: Math.floor(Number(order.change_coins || 0)) || 0,
     giftName: String(order.gift_name || ''),
     orderStatus: Number(order.status ?? 0),
+    // 领奖后服务端会回带最新 state（进度重置 + 每张卡 finish 状态），供下一张卡直接续用
+    state: body?.data?.state ? parseGift2268State(body.data.state) : null,
   };
 }

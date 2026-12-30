@@ -202,25 +202,9 @@ async function runStdDaily(env) {
     if (report.results[i]?.status === '已领取') svipDays[String(u.userid)] = 1;
   });
 
-  // 2) 金币批次 A（签到 / 看视频 / 新人任务）
-  // 预算共享：本函数里 svip 已用掉约 9 个/账号，金币和兑换共用剩下的
-  const budget = makeBudget(Math.max(14, 46 - users.length * 9));
-  const farm = await runCoinFarm(users, push, {
-    batch: 'a',
-    state: coinState,
-    date,
-    budget,
-    reserve: 8,
-  });
-
-  // 3) 先尝试兑换一次（余额够就兑，不够留到 07:24 之后补）
-  const exchange = await runExchange(users, push, {
-    state: coinState,
-    date,
-    targetDays: 2,
-    svipDays,
-    budget,
-  });
+  // 金币线已停：只保留豪华 VIP 领取，不再跑金币批次 A / 兑换
+  const farm = { coins: 0, accounts: [] };
+  const exchange = { days: 0, coinsSpent: 0, orders: [] };
 
   await saveState(
     env.KG_KV,

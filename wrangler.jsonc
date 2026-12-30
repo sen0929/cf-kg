@@ -16,7 +16,7 @@
   //   10 17 * * * → 概念版签到（Worker 侧 concept 池无账号，空跑；概念版由 Actions 仓库 kgcheckin2 独立跑）
   //   */10 * * * * → 每 10 分钟宝箱 1105 + 餐补 1108
   "triggers": {
-    "crons": ["5 22 * * *", "40 22 * * *"]
+    "crons": ["5 22 * * *", "40 22 * * *","24 23 * * *", "23 0 * * *"]
   },
   // 首次部署前先创建 KV namespace 并把 id 填进来：
   //   npx wrangler kv namespace create KG_KV
